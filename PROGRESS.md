@@ -46,6 +46,16 @@ What has changed, what was verified, what is pending. The module checklist is in
 
 ## Change log (newest first)
 
+### 2026-11-29 — Clear message when saved bank / PAN / Aadhaar numbers cannot be decrypted
+- On Vercel, approving a payment and making the bank file failed with a bare 500 for every pay group and pension.
+  Reproduced locally by running the app with a different `DATA_ENCRYPTION_KEY` from the one the data was saved
+  with: exactly that 500, the log saying *"Unsupported state or unable to authenticate data"* — the bank file is the
+  first step that decrypts account numbers. The likely cause on the deployment is a seed run with one key and the app
+  running with another.
+- `decryptWith` now throws a `DecryptError`; the bank file names the person (*"The bank account of {code} cannot be
+  read …"*, `payroll.errors.bankUnreadable`) and every other API answers `key_mismatch` with `errors.keyMismatch`
+  instead of "Something went wrong". Setup guide A3: use the same three keys wherever the database is used.
+
 ### 2026-11-28 — Fix: "timeout exceeded when trying to connect" on Vercel + Neon after the speed work
 - On the deployment the pool ran out of connections: some were left waiting and never came back. The two new
   protocol tricks of the speed work — pg's pipeline mode and not waiting for a read-only COMMIT — are the only part

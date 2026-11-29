@@ -567,6 +567,7 @@ export const payroll = {
     nothingReady: "No bill is ready for that yet.",
     bankFileExists: "A bank file for this payroll already exists.",
     noBankFor: "{code} has no bank account on the record.",
+    bankUnreadable: "The bank account of {code} cannot be read: it was saved with a different encryption key (DATA_ENCRYPTION_KEY). Set the key it was saved with, or enter the account again on the record.",
     returnFile: "The return file could not be read. Check line(s) {lines}.",
     returnMismatch: "Line(s) {lines} do not match anyone paid in this payroll (Employee ID and amount).",
     nothingToRepay: "There are no failed credits to re-pay.",

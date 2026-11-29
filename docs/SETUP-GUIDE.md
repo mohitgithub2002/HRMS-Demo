@@ -71,6 +71,13 @@ Fill in:
 | `STORAGE_DRIVER` | `disk` on your own server, `database` on Vercel |
 | `PLATFORM_OWNER_EMAIL`, `PLATFORM_OWNER_PASSWORD` | The first person who will open the platform console |
 
+> **Use the same three keys everywhere the database is used.** If you run `npm run db:seed` (or any script) from
+> your own computer against the hosted database, the `.env` on your computer must hold the same
+> `DATA_ENCRYPTION_KEY`, `BLIND_INDEX_KEY` and `OTP_PEPPER` as the server (on Vercel: Project → Settings →
+> Environment Variables). Otherwise the bank, PAN and Aadhaar numbers saved by the script cannot be read by the
+> server: approving a payment and making the bank file then stop with *"The bank account of … cannot be read"*.
+> To fix it, put the key the data was saved with on the server and redeploy (or enter those numbers again).
+
 #### Hosting the database on Neon (or another serverless PostgreSQL)
 
 | Setting | What to put |

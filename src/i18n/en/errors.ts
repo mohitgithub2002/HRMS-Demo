@@ -1,5 +1,6 @@
 export const errors = {
   generic: "Something went wrong. Please try again.",
+  keyMismatch: "Some saved details (bank account, PAN or Aadhaar) cannot be read: they were saved with a different encryption key. Ask whoever runs the server to set DATA_ENCRYPTION_KEY back to the key they were saved with.",
   validation: "Please check the highlighted fields.",
   notSignedIn: "Please sign in again.",
   forbidden: "You do not have access to this.",
