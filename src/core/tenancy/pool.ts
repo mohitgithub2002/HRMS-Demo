@@ -137,10 +137,40 @@ async function afterSetup(setup: Promise<unknown>, statement: Promise<unknown>) 
   return result;
 }
 
-function wrap(client: pg.PoolClient): pg.PoolClient {
+/**
+ * Every statement gets `ms` to answer; past that `cut` closes the connection, so the request fails within that time
+ * instead of hanging until the host stops it (a connection that died silently while a serverless instance was frozen
+ * never answers). The pool drops a closed connection when it is handed back. Exported for the unit test.
+ */
+export function withDeadline(original: QueryFn, ms: number, cut: (e: Error) => void): QueryFn {
+  return (...args: unknown[]) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      timer = setTimeout(() => cut(new Error(`A database statement did not answer within ${ms} ms; its connection was closed`)), ms);
+    };
+    const i = args.findIndex((a) => typeof a === "function");
+    if (i >= 0) {
+      const callback = args[i] as (...r: unknown[]) => void;
+      args[i] = (...r: unknown[]) => {
+        clearTimeout(timer);
+        callback(...r);
+      };
+      arm();
+      return original(...args);
+    }
+    arm();
+    return Promise.resolve(original(...args)).finally(() => clearTimeout(timer));
+  };
+}
+
+function wrap(client: pg.PoolClient, deadlineMs: number): pg.PoolClient {
   const c = client as pg.PoolClient & { [WRAPPED]?: WrappedQuery };
   if (!c[WRAPPED]) {
-    const original = client.query.bind(client) as unknown as QueryFn;
+    const cut = (e: Error) => {
+      console.warn(`[kosh] ${e.message}`);
+      (client as unknown as { connection?: { stream?: { destroy: (e?: Error) => void } } }).connection?.stream?.destroy(e);
+    };
+    const original = withDeadline(client.query.bind(client) as unknown as QueryFn, deadlineMs, cut);
     c[WRAPPED] = wrapQuery(original, { pipelined: c.pipeline === true, onCommitError: (e) => console.warn("[kosh] a read-only COMMIT failed:", (e as Error)?.message) });
     (client as unknown as { query: QueryFn }).query = c[WRAPPED];
   } else {
@@ -153,14 +183,23 @@ type ConnectCallback = (err: Error | undefined, client: pg.PoolClient | undefine
 
 /** pg.Pool whose connections send fewer round trips per transaction (see above). */
 export class KoshPool extends pg.Pool {
+  /** How long one statement may take before its connection is closed (withDeadline). */
+  readonly deadlineMs: number;
+
+  constructor(config: pg.PoolConfig & { deadlineMs?: number }) {
+    const { deadlineMs = 60_000, ...rest } = config;
+    super(rest);
+    this.deadlineMs = deadlineMs;
+  }
+
   // pg.Pool.connect has a promise form (used by the Prisma adapter for transactions) and a callback form (used by
   // pool.query for single statements).
   override connect(): Promise<pg.PoolClient>;
   override connect(callback: ConnectCallback): void;
   override connect(callback?: ConnectCallback): Promise<pg.PoolClient> | void {
     if (callback) {
-      return super.connect((err, client, release) => callback(err, client ? wrap(client) : client, release));
+      return super.connect((err, client, release) => callback(err, client ? wrap(client, this.deadlineMs) : client, release));
     }
-    return super.connect().then(wrap);
+    return super.connect().then((client) => wrap(client, this.deadlineMs));
   }
 }

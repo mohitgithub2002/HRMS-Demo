@@ -6,6 +6,7 @@
  * Not "server-only": the seed and scripts use it too.
  */
 import { PrismaPg } from "@prisma/adapter-pg";
+import { attachDatabasePool } from "@vercel/functions";
 import { PrismaClient } from "@/generated/prisma/client";
 import { KoshPool } from "./pool";
 
@@ -29,18 +30,25 @@ export function rawDb(): PrismaClient {
     const url = process.env.DATABASE_URL;
     if (!url) throw new Error("DATABASE_URL is not set");
     // KoshPool sends three round trips per read instead of four, one with DB_PIPELINE=1 (pool.ts).
+    // On Vercel an instance is frozen between requests and its open connections can die silently meanwhile: there
+    // connections are let go after 5 s idle and replaced every 5 minutes, and attachDatabasePool keeps the instance
+    // awake until idle ones are closed (Vercel's own fix for pools in Fluid compute).
+    const serverless = Boolean(process.env.VERCEL);
     const pool = new KoshPool({
       connectionString: url,
       pipeline: process.env.DB_PIPELINE === "1",
-      // Notice a connection that died while the server was asleep (a serverless instance frozen between requests)
-      // instead of waiting on it.
+      // A statement that does not answer in time has its connection closed, so a page fails fast instead of hanging.
+      deadlineMs: num("DB_QUERY_TIMEOUT_MS", 60_000),
+      // Notice a connection that died instead of waiting on it.
       keepAlive: true,
       keepAliveInitialDelayMillis: 10_000,
       max: num("DB_POOL_MAX", 10),
       // Wait for a waking database instead of failing at once; let idle connections go so it can sleep again.
       connectionTimeoutMillis: num("DB_CONNECT_TIMEOUT_MS", 20_000),
-      idleTimeoutMillis: num("DB_IDLE_TIMEOUT_MS", 30_000),
+      idleTimeoutMillis: num("DB_IDLE_TIMEOUT_MS", serverless ? 5_000 : 30_000),
+      maxLifetimeSeconds: num("DB_MAX_LIFETIME_S", serverless ? 300 : 0) || undefined,
     });
+    if (serverless) attachDatabasePool(pool);
     const adapter = new PrismaPg(pool, { disposeExternalPool: true });
     const log = process.env.PERF_LOG_QUERIES ? [{ emit: "event" as const, level: "query" as const }] : [];
     g.koshPrisma = new PrismaClient({ adapter, log });

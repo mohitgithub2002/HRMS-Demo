@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { wrapQuery } from "@/core/tenancy/pool";
+import { describe, expect, it, vi } from "vitest";
+import { withDeadline, wrapQuery } from "@/core/tenancy/pool";
 
 const TENANT = "cmwscitlj00013p7dsrzvxyxb";
 const setTenant = { text: "SELECT set_config('app.tenant_id', $1, true)", values: [TENANT], rowMode: "array" };
@@ -119,5 +119,49 @@ describe("the connection pool's transactions", () => {
     const cb = () => undefined;
     await q("SELECT 1", [], cb);
     expect(w.sent).toEqual(["SELECT 1"]);
+  });
+});
+
+describe("a statement that never answers", () => {
+  it("has its connection closed after the deadline, so the request fails instead of hanging", async () => {
+    vi.useFakeTimers();
+    try {
+      const cut: Error[] = [];
+      let fail: (e: Error) => void = () => undefined;
+      const hanging = () => new Promise((_, reject) => (fail = reject));
+      const q = withDeadline(hanging, 60_000, (e) => {
+        cut.push(e);
+        fail(e); // closing the socket makes pg fail the statement
+      });
+      const pending = q({ text: "SELECT 1" });
+      const outcome = expect(pending).rejects.toThrow(/did not answer within 60000 ms/);
+      await vi.advanceTimersByTimeAsync(59_000);
+      expect(cut).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(1_000);
+      await outcome;
+      expect(cut).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves a statement that answers in time alone, in both call forms", async () => {
+    vi.useFakeTimers();
+    try {
+      let cuts = 0;
+      const q = withDeadline(async (...args: unknown[]) => {
+        const cb = args.find((a) => typeof a === "function") as ((e: null, r: unknown) => void) | undefined;
+        cb?.(null, { rowCount: 1 });
+        return { rowCount: 1 };
+      }, 1_000, () => cuts++);
+      await q({ text: "SELECT 1" });
+      let called = false;
+      await q("SELECT 1", [], () => (called = true));
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(called).toBe(true);
+      expect(cuts).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

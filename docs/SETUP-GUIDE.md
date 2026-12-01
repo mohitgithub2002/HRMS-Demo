@@ -86,6 +86,7 @@ Fill in:
 | `DIRECT_DATABASE_URL` | Neon's **direct** connection string (no `-pooler`). Migrations and the seed use it. |
 | `DB_POOL_MAX` | Connections each app instance may open — `10` (the default) suits Neon's pooler. |
 | `DB_TX_MAX_WAIT_MS`, `DB_CONNECT_TIMEOUT_MS` | How long a query waits for a connection — `20000` by default. A Neon database that has gone to sleep takes a second or two to wake; the default covers it. |
+| `DB_QUERY_TIMEOUT_MS` | How long one database statement may take before its connection is closed — `60000` by default. A connection that died silently then fails the page quickly instead of hanging until Vercel stops it after 300 s. |
 | `DB_PIPELINE` | Leave unset (off). `1` sends each read right behind its organisation setting without waiting and does not wait for a read's COMMIT — one round trip per read instead of three — but on Vercel with Neon's pooled address it left connections waiting until the pool ran dry (*"timeout exceeded when trying to connect"*). Try it only on a long-running server, and turn it off again if that error appears. |
 
 - **Put the app and the database in the same region — this matters more than anything else for speed.** Every page
@@ -94,6 +95,7 @@ Fill in:
   Settings → Functions → **Function Region**, choose the region of your Neon project (Neon shows it on the project's
   dashboard; Mumbai `aws-ap-south-1` is Vercel's `bom1`, Singapore `aws-ap-southeast-1` is `sin1`, Frankfurt
   `aws-eu-central-1` is `fra1`, N. Virginia `aws-us-east-1` is `iad1`). Redeploy after changing it.
+- On Vercel nothing needs setting for connections: Kosh lets idle connections go after 5 s, replaces each after 5 minutes and uses Vercel's `attachDatabasePool`, so a connection does not die while the app is frozen between requests. If the logs ever show *"Client has encountered a connection error"* or *"timeout exceeded when trying to connect"*, check the region first, then whether the Neon project is on the pooled address (`-pooler`).
 - A Neon database on the free plan goes to sleep after a few idle minutes; the first page after that waits a second
   or two while it wakes. A paid plan can keep it awake (Neon → Compute → scale to zero: off).
 - Home's figures are kept for a minute per person and worked out afresh the moment anything in the organisation

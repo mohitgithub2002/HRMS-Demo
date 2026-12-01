@@ -46,6 +46,18 @@ What has changed, what was verified, what is pending. The module checklist is in
 
 ## Change log (newest first)
 
+### 2026-12-01 — Fix: dead connections on Vercel (pages hanging 300 s, "not queryable", pool timeouts, P2028)
+- The logs showed one chain: a connection broke ("Client has encountered a connection error and is not
+  queryable"), requests then waited on connections that never answered (Vercel's 300-second timeout), the pool ran
+  dry ("timeout exceeded when trying to connect") and the background pension jobs could not start (P2028). A Vercel
+  instance is frozen between requests and its open connections can die silently meanwhile.
+- `@vercel/functions` `attachDatabasePool` (Vercel's fix for pools in Fluid compute) keeps the instance awake until
+  idle connections are closed; on Vercel idle connections go after 5 s and each is replaced after 5 minutes.
+- Every statement has a deadline (`DB_QUERY_TIMEOUT_MS`, 60 s): past it the connection is closed, the request fails
+  and the pool drops it (`withDeadline` in `core/tenancy/pool.ts`, unit-tested).
+- Checked through a proxy that silently swallows traffic: with the deadline, pages failed after it and every page
+  worked again the moment the link came back; without it, a page hung until the client gave up.
+
 ### 2026-11-29 — Clear message when saved bank / PAN / Aadhaar numbers cannot be decrypted
 - On Vercel, approving a payment and making the bank file failed with a bare 500 for every pay group and pension.
   Reproduced locally by running the app with a different `DATA_ENCRYPTION_KEY` from the one the data was saved
