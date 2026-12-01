@@ -2,6 +2,8 @@ import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import { ZodError, type ZodType } from "zod";
 import { approveDirectly } from "@/core/approvals/engine";
+import { orgChanged } from "@/core/cache";
+import { DecryptError } from "@/core/crypto";
 import { collectSubmitted } from "@/core/approvals/direct";
 import { getActor, type Actor } from "@/core/auth/session";
 import { getPlatformActor, type PlatformActor } from "@/core/auth/platform-session";
@@ -65,6 +67,10 @@ function zodToAppError(error: ZodError): AppError {
 export async function toErrorResponse(error: unknown) {
   const t = makeT(await getLocale().catch(() => "en" as const), await getSimple().catch(() => false));
   const appError = error instanceof ZodError ? zodToAppError(error) : error instanceof AppError ? error : null;
+  if (error instanceof DecryptError) {
+    console.error("[api] saved details cannot be decrypted — DATA_ENCRYPTION_KEY differs from the key they were saved with");
+    return NextResponse.json({ ok: false, error: { code: "key_mismatch", message: t("errors.keyMismatch") } }, { status: 500 });
+  }
   if (!appError) {
     console.error("[api] unexpected error", error);
     return NextResponse.json({ ok: false, error: { code: "server_error", message: t("errors.generic") } }, { status: 500 });
@@ -122,6 +128,8 @@ export function apiRoute<P extends Params = Params>(handler: (ctx: Ctx<P> & { ac
       const { result, taskIds } = await collectSubmitted(() => handler({ ...build(req, params, meta), actor }));
       // The simple way of working: what this person entered and may decide themselves counts at once.
       const applied = await approveDirectly(actor, taskIds);
+      // A change: the organisation's cached figures (Home) are worked out afresh (core/cache.ts).
+      if (req.method !== "GET" && req.method !== "HEAD") orgChanged(actor.tenantId);
       return respond(result, applied > 0);
     } catch (e) {
       return noStore(await toErrorResponse(e));
