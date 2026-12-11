@@ -4,7 +4,7 @@ import { audit } from "@/core/audit";
 import { afterResponse } from "@/core/background";
 import { canAll } from "@/core/auth/access";
 import type { Actor } from "@/core/auth/session";
-import { decrypt } from "@/core/crypto";
+import { decrypt, DecryptError } from "@/core/crypto";
 import { parseCsv, toCsv } from "@/core/csv";
 import { tenantOf, type DbLike, type Tx } from "@/core/tenancy/scoped";
 import { formatMonth, todayIST } from "@/core/dates";
@@ -42,6 +42,16 @@ async function loadRun(actor: Actor, runId: string, tx: DbLike = actor.db) {
  * Bank rows for the given payslips, from the bank details on the record now (an approved change counts). A pension is
  * paid to the pensioner's own account and listed by PPO number.
  */
+/** A bank account number, or a clear message naming the person when it was saved with another encryption key. */
+function readAccount(tenantId: string, enc: string, code: string) {
+  try {
+    return decrypt(tenantId, enc);
+  } catch (e) {
+    if (e instanceof DecryptError) throw badRequest("payroll.errors.bankUnreadable", undefined, { code });
+    throw e;
+  }
+}
+
 async function bankRows(slipIds: string[], month: string, tx: DbLike): Promise<BankRow[]> {
   const slips = await tx.payslip.findMany({
     where: { id: { in: slipIds } },
@@ -61,7 +71,7 @@ async function bankRows(slipIds: string[], month: string, tx: DbLike): Promise<B
     rows.push({
       employeeCode: code,
       name: payTo ? payTo.name : p ? p.payeeName : fullName(s.employee),
-      account: decrypt(tenantOf(tx), enc),
+      account: readAccount(tenantOf(tx), enc, code),
       ifsc,
       amount: num(s.net),
       narration: `${p ? "PENSION" : "SALARY"} ${month.replace("-", "")} ${code}`,

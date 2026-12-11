@@ -14,6 +14,7 @@ const schema = z.object({
   BLIND_INDEX_KEY: base64Key,
   OTP_PEPPER: base64Key,
   SMS_PROVIDER: z.enum(["console", "http"]).default("console"),
+  // On Vercel files always go to the database whatever this says (core/storage.ts storageDriver).
   STORAGE_DRIVER: z.enum(["disk", "database"]).default(process.env.VERCEL ? "database" : "disk"),
   STORAGE_DIR: z.string().default("./storage"),
   CHROMIUM_PATH: z.string().optional(),

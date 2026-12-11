@@ -35,7 +35,25 @@ export function sniff(buffer: Buffer): FileKind | null {
   return null;
 }
 
-const driver = () => (process.env.STORAGE_DRIVER === "database" || (!process.env.STORAGE_DRIVER && process.env.VERCEL) ? "database" : "disk");
+let warned = false;
+
+/**
+ * Where new files go. On Vercel always the database: its disk is read-only (and /tmp belongs to one short-lived
+ * instance), so STORAGE_DRIVER=disk there — easily copied from .env.example — could only fail ("mkdir
+ * '/var/task/storage'"). Elsewhere STORAGE_DRIVER decides, disk by default.
+ */
+export function storageDriver(env: Record<string, string | undefined> = process.env): "database" | "disk" {
+  if (env.VERCEL) {
+    if (env.STORAGE_DRIVER === "disk" && !warned) {
+      warned = true;
+      console.warn("[kosh] STORAGE_DRIVER=disk cannot work on Vercel (read-only disk): files are kept in the database");
+    }
+    return "database";
+  }
+  return env.STORAGE_DRIVER === "database" ? "database" : "disk";
+}
+
+const driver = () => storageDriver();
 const root = () => path.resolve(/*turbopackIgnore: true*/ process.env.STORAGE_DIR ?? "./storage");
 const SAFE = /^[A-Za-z0-9_-]+$/;
 
