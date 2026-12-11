@@ -68,7 +68,7 @@ Fill in:
 | `DATA_ENCRYPTION_KEY`, `BLIND_INDEX_KEY`, `OTP_PEPPER` | Three different keys: run `openssl rand -base64 32` three times. **Keep a copy offline** — without `DATA_ENCRYPTION_KEY` the Aadhaar, PAN and bank numbers can never be read again. Every organisation's own keys are derived from these. |
 | `SMS_PROVIDER` | `http` in production (`console` prints codes to the log and shows them on screen; refused in production) |
 | `MESSAGE_GATEWAY_URL`, `MESSAGE_GATEWAY_TOKEN` | Your SMS / e-mail gateway (with `SMS_PROVIDER=http`) |
-| `STORAGE_DRIVER` | `disk` on your own server, `database` on Vercel |
+| `STORAGE_DRIVER` | `disk` on your own server. On Vercel leave it out: files always go to the database there (Vercel's disk is read-only) |
 | `PLATFORM_OWNER_EMAIL`, `PLATFORM_OWNER_PASSWORD` | The first person who will open the platform console |
 
 > **Use the same three keys everywhere the database is used.** If you run `npm run db:seed` (or any script) from

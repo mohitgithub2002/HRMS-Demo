@@ -46,6 +46,14 @@ What has changed, what was verified, what is pending. The module checklist is in
 
 ## Change log (newest first)
 
+### 2026-12-11 — Fix: making a bill's files on Vercel ("ENOENT: mkdir '/var/task/storage'")
+- Working out and paying a bill on Vercel failed when its file was saved: `STORAGE_DRIVER=disk` was set there (it is
+  the value in `.env.example`) and Vercel's disk is read-only. On Vercel files now always go to the database,
+  whatever `STORAGE_DRIVER` says, with a warning in the log (`storageDriver` in `core/storage.ts`, unit-tested).
+  `.env.example` and the setup guide say to leave it out on Vercel.
+- Checked by running the app as on Vercel with `STORAGE_DRIVER=disk`: a pension bill went to PAID and its bank file
+  was saved in the database.
+
 ### 2026-12-01 — Fix: dead connections on Vercel (pages hanging 300 s, "not queryable", pool timeouts, P2028)
 - The logs showed one chain: a connection broke ("Client has encountered a connection error and is not
   queryable"), requests then waited on connections that never answered (Vercel's 300-second timeout), the pool ran
